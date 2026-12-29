@@ -29,6 +29,24 @@ function esFechaReal(fecha: string): boolean {
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
+// Fechas originales de los feriados trasladables (ley 27.399, art. 1).
+const FECHAS_TRASLADABLES = ["06-17", "08-17", "10-12", "11-20"];
+
+// Días a correr según el día de la semana, de domingo a sábado (ley 27.399, art. 6): martes y
+// miércoles van al lunes anterior; jueves y viernes, al siguiente.
+const DIAS_DE_TRASLADO = [0, 0, -1, -2, 4, 3, 0];
+
+/**
+ * Mueve al lunes un trasladable que la fuente publicó en su fecha original (pasó con 2027). Si
+ * está en otra fecha, la fuente ya lo movió y se respeta.
+ */
+function trasladar(fecha: string): string {
+  if (!FECHAS_TRASLADABLES.includes(fecha.slice(5))) return fecha;
+  const d = new Date(`${fecha}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + DIAS_DE_TRASLADO[d.getUTCDay()]);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Valida un ítem de la API y limpia su nombre. Devuelve null si no sirve: fecha que no existe o
  * de otro año que el pedido, tipo desconocido, nombre vacío o de más de 300 caracteres.
@@ -44,7 +62,8 @@ function parseFeriado(item: unknown, year: number): Feriado | null {
   const nombre = f.nombre.replace(CARACTERES_INVISIBLES, " ").replace(/\s+/g, " ").trim();
   if (nombre.length === 0 || nombre.length > 300) return null;
 
-  return { fecha: f.fecha, tipo: f.tipo as TipoFeriado, nombre };
+  const tipo = f.tipo as TipoFeriado;
+  return { fecha: tipo === "trasladable" ? trasladar(f.fecha) : f.fecha, tipo, nombre };
 }
 
 /** Fecha de hoy en horario de Argentina, como YYYY-MM-DD (evita corrimientos por UTC). */
