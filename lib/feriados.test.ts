@@ -113,6 +113,58 @@ describe("getFeriadosDelPeriodoActual", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/2030$/);
   });
+
+  it("mueve al lunes los trasladables de 2027, que la fuente publica en su fecha original", async () => {
+    vi.setSystemTime(new Date("2027-06-01T15:00:00-03:00"));
+    stubApi({
+      2027: [
+        { fecha: "2027-06-17", tipo: "trasladable", nombre: "Güemes" }, // jueves
+        { fecha: "2027-06-20", tipo: "inamovible", nombre: "Belgrano" },
+        { fecha: "2027-08-17", tipo: "trasladable", nombre: "San Martín" }, // martes
+        { fecha: "2027-10-12", tipo: "trasladable", nombre: "Diversidad Cultural" }, // martes
+        { fecha: "2027-11-20", tipo: "trasladable", nombre: "Soberanía Nacional" }, // sábado
+      ],
+    });
+
+    const feriados = await getFeriadosDelPeriodoActual();
+
+    expect(feriados.map((f) => `${f.fecha} ${f.nombre}`)).toEqual([
+      "2027-06-20 Belgrano",
+      "2027-06-21 Güemes",
+      "2027-08-16 San Martín",
+      "2027-10-11 Diversidad Cultural",
+      "2027-11-20 Soberanía Nacional",
+    ]);
+  });
+
+  it("mueve también los que caen miércoles y viernes", async () => {
+    vi.setSystemTime(new Date("2026-06-01T15:00:00-03:00"));
+    stubApi({
+      2026: [
+        { fecha: "2026-06-17", tipo: "trasladable", nombre: "Güemes" }, // miércoles
+        { fecha: "2026-11-20", tipo: "trasladable", nombre: "Soberanía Nacional" }, // viernes
+      ],
+    });
+
+    const feriados = await getFeriadosDelPeriodoActual();
+
+    expect(feriados.map((f) => f.fecha)).toEqual(["2026-06-15", "2026-11-23"]);
+  });
+
+  it("no toca un trasladable que la fuente ya movió, ni un inamovible", async () => {
+    vi.setSystemTime(new Date("2027-06-01T15:00:00-03:00"));
+    stubApi({
+      2027: [
+        { fecha: "2027-06-21", tipo: "trasladable", nombre: "Güemes" }, // ya movido al lunes
+        { fecha: "2027-07-09", tipo: "inamovible", nombre: "Independencia" }, // viernes
+        { fecha: "2027-11-19", tipo: "trasladable", nombre: "Soberanía Nacional" }, // movido a un viernes
+      ],
+    });
+
+    const feriados = await getFeriadosDelPeriodoActual();
+
+    expect(feriados.map((f) => f.fecha)).toEqual(["2027-06-21", "2027-07-09", "2027-11-19"]);
+  });
 });
 
 describe("analizarHoy", () => {
